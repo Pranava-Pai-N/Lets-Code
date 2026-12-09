@@ -1,9 +1,9 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import useFetchProblems from "../hooks/useFetchProblems.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Loader from "../components/Loader.jsx";
-import { CheckCircleIcon, MagnifyingGlassIcon } from "@heroicons/react/24/solid";
+import { CheckCircleIcon, MagnifyingGlassIcon, PlayCircleIcon } from "@heroicons/react/24/solid";
 
 const getDifficultyColor = (difficulty) => {
   const diff = difficulty?.toLowerCase();
@@ -77,7 +77,7 @@ const ProblemList = () => {
           </div>
           {filteredProblems.map((p, idx) => {
             const c = getDifficultyColor(p.difficultyLevel);
-            const solved = user?.solvedProblems?.includes(p._id);
+            const solved = user?.solvedQuestionIds?.includes(p._id);
             return (
               <Link
                 key={p._id}
@@ -93,7 +93,7 @@ const ProblemList = () => {
                 </div>
                 <div className="col-span-2 truncate text-xs text-zinc-600 dark:text-zinc-400">{p.topicsList?.join(", ") || "—"}</div>
                 <div className="col-span-2 flex justify-end">
-                  {solved ? <CheckCircleIcon className="h-5 w-5 text-emerald-400" /> : <span className="text-xs text-zinc-600">—</span>}
+                  {solved ? <CheckCircleIcon className="h-5 w-5 text-emerald-400" /> : <span className="text-xs text-zinc-600"><PlayCircleIcon className="h-5 w-5 text-red-400" /></span>}
                 </div>
               </Link>
             );
@@ -103,7 +103,7 @@ const ProblemList = () => {
         <div className="grid gap-3 md:hidden">
           {filteredProblems.map((p) => {
             const c = getDifficultyColor(p.difficultyLevel);
-            const solved = user?.solvedProblems?.includes(p._id);
+            const solved = user?.solvedQuestionIds?.includes(p._id);
             return (
               <Link
                 key={p._id}

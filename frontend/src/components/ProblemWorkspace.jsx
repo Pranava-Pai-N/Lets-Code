@@ -24,8 +24,8 @@ import ReactConfetti from "react-confetti";
 
 const ProblemWorkspace = ({ problem, problemId, user, isAuthenticated }) => {
   const isMobile = useMobile(1024);
-  const { code, setCode, selectedLanguage, selectedLanguageId, languages, isLoading: langsLoading, selectLanguage, getMonacoLanguage } =
-    useLanguageManager();
+  const { code, setCode, selectedLanguage, selectedLanguageId, selectedLanguageKey, languages, isLoading: langsLoading, selectLanguage, getMonacoLanguage } =
+    useLanguageManager(problem?.starterCode);
 
   const [testResults, setTestResults] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
@@ -124,7 +124,7 @@ const ProblemWorkspace = ({ problem, problemId, user, isAuthenticated }) => {
         question_no: problem._id,
         source_code: code,
         language_id: selectedLanguageId,
-        test_cases: problem.testCases,
+        language_key: selectedLanguageKey,
       };
       const response = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/questions/run-question`, body, {
         withCredentials: true,
@@ -149,7 +149,7 @@ const ProblemWorkspace = ({ problem, problemId, user, isAuthenticated }) => {
     } finally {
       setIsRunning(false);
     }
-  }, [code, problem, selectedLanguageId]);
+  }, [code, problem, selectedLanguageId, selectedLanguageKey]);
 
   const handleSubmitSolution = useCallback(async () => {
     if (submitDisabled) {
@@ -166,7 +166,7 @@ const ProblemWorkspace = ({ problem, problemId, user, isAuthenticated }) => {
         question_no: problem._id,
         source_code: code,
         language_id: selectedLanguageId,
-        test_cases: problem.testCases,
+        language_key: selectedLanguageKey,
       };
       const response = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/questions/submit-question`, body, {
         withCredentials: true,
@@ -188,7 +188,7 @@ const ProblemWorkspace = ({ problem, problemId, user, isAuthenticated }) => {
     } finally {
       setIsSubmitting(false);
     }
-  }, [code, problem, selectedLanguageId, submitDisabled, alreadySubmitted]);
+  }, [code, problem, selectedLanguageId, selectedLanguageKey, submitDisabled, alreadySubmitted]);
 
   const helpfulAI = useCallback(async () => {
     try {

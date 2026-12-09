@@ -2,7 +2,31 @@ import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { LANGUAGE_BOILERPLATES } from "../constants/boilerplates.js";
 
-const getBoilerplate = (judge0Name) => {
+
+export const SUPPORTED_LANGUAGES = [
+  { key: "python", label: "Python", monaco: "python", match: /^Python \(3/ },
+  { key: "javascript", label: "JavaScript", monaco: "javascript", match: /^JavaScript/ },
+  { key: "typescript", label: "TypeScript", monaco: "typescript", match: /^TypeScript/ },
+  { key: "java", label: "Java", monaco: "java", match: /^Java \(/ },
+  { key: "cpp", label: "C++", monaco: "cpp", match: /^C\+\+ \(GCC/ },
+  { key: "c", label: "C", monaco: "c", match: /^C \(GCC/ },
+  { key: "go", label: "Go", monaco: "go", match: /^Go \(/ },
+  { key: "rust", label: "Rust", monaco: "rust", match: /^Rust/ },
+  { key: "kotlin", label: "Kotlin", monaco: "kotlin", match: /^Kotlin/ },
+  { key: "csharp", label: "C#", monaco: "csharp", match: /^C# \(Mono/ },
+];
+
+const pickSupportedLanguages = (judge0Languages) =>
+  SUPPORTED_LANGUAGES.map((cfg) => {
+    const found = judge0Languages
+      .filter((l) => cfg.match.test(l.name))
+      .sort((a, b) => b.id - a.id)[0];
+    return found
+      ? { id: found.id, key: cfg.key, name: cfg.label, judge0Name: found.name, monaco: cfg.monaco }
+      : null;
+  }).filter(Boolean);
+
+const getFallbackBoilerplate = (judge0Name) => {
   const keys = Object.keys(LANGUAGE_BOILERPLATES);
   const match = keys
     .sort((a, b) => b.length - a.length)
@@ -10,20 +34,9 @@ const getBoilerplate = (judge0Name) => {
   return match ? LANGUAGE_BOILERPLATES[match] : "// Start coding...";
 };
 
-const getMonacoLanguage = (name) => {
-  const lower = (name || "").toLowerCase();
-  if (lower.includes("c++")) return "cpp";
-  if (lower.includes("c#")) return "csharp";
-  if (lower.includes("python")) return "python";
-  if (lower.includes("java")) return "java";
-  if (lower.includes("javascript")) return "javascript";
-  if (lower.includes("typescript")) return "typescript";
-  if (lower.includes("go")) return "go";
-  if (lower.includes("rust")) return "rust";
-  return "plaintext";
-};
+const getStarter = (lang, starterCode) => starterCode?.[lang.key] ?? getFallbackBoilerplate(lang.judge0Name);
 
-export function useLanguageManager(initialCode) {
+export function useLanguageManager(starterCode, initialCode) {
   const [languages, setLanguages] = useState([]);
   const [selectedLanguage, setSelectedLanguage] = useState(null);
   const [codeMap, setCodeMap] = useState({});
@@ -38,11 +51,11 @@ export function useLanguageManager(initialCode) {
         setIsLoading(true);
         const res = await axios.get(`${import.meta.env.VITE_JUDGE0_URL}/languages`);
         if (!active) return;
-        const data = res.data ?? [];
+        const data = pickSupportedLanguages(res.data ?? []);
         setLanguages(data);
         if (data.length > 0 && !selectedLanguage) {
           const first = data[0];
-          const bp = getBoilerplate(first.name);
+          const bp = getStarter(first, starterCode);
           setSelectedLanguage(first);
           setCode(bp);
           setCodeMap({ [first.id]: bp });
@@ -58,18 +71,17 @@ export function useLanguageManager(initialCode) {
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectLanguage = useCallback(
     (lang) => {
       const id = lang.id;
-      const newCode = codeMap[id] ?? getBoilerplate(lang.name);
+      const newCode = codeMap[id] ?? getStarter(lang, starterCode);
       setSelectedLanguage(lang);
       setCode(newCode);
       setCodeMap((prev) => ({ ...prev, [id]: newCode }));
     },
-    [codeMap],
+    [codeMap, starterCode],
   );
 
   const setCodeForSelected = useCallback(
@@ -90,11 +102,12 @@ export function useLanguageManager(initialCode) {
     languages,
     selectedLanguage,
     selectedLanguageId: selectedLanguage?.id ?? null,
+    selectedLanguageKey: selectedLanguage?.key ?? null,
     codeMap,
     isLoading,
     error,
     selectLanguage,
-    getMonacoLanguage: (name) => getMonacoLanguage(name ?? selectedLanguage?.name ?? ""),
+    getMonacoLanguage: () => selectedLanguage?.monaco ?? "plaintext",
     code,
     setCode,
     setCodeForSelected,
