@@ -1,11 +1,11 @@
 import axios from "axios";
 import Question from "../models/questions.models.js";
-import ExpressError from "../utils/expressError.js";
 import User from "../models/user.models.js";
 import Submissions from "../models/submissions.models.js";
 import dotenv from "dotenv";
 import Notification from "../models/notifications.models.js";
 import isValidObjectId from "../utils/isValidObjectId.js";
+import { buildSource } from "../utils/codeWrapper.js";
 
 dotenv.config();
 
@@ -56,7 +56,9 @@ const addQuestion = async (req, res) => {
             expectedTimeComplexity,
             expectedSpaceComplexity,
             acceptedRate,
-            isDailyQuestion
+            isDailyQuestion,
+            starterCode,
+            driverCode
         } = req.body;
 
         console.log(req.body);
@@ -90,6 +92,8 @@ const addQuestion = async (req, res) => {
             expectedSpaceComplexity,
             acceptedRate,
             isDailyQuestion,
+            starterCode,
+            driverCode,
         });
 
         return res.status(201).json({
@@ -149,9 +153,35 @@ const getQuestionById = async (req, res) => {
 }
 
 
+const runTestCases = async (questionData, { source_code, language_id, language_key }) => {
+    const source = buildSource(questionData, language_key, source_code);
+    const submissionUrl = `${process.env.JUDGE0_URL}/submissions?base64_encoded=false&wait=true`;
+
+    return Promise.all(questionData.testCases.map(async (test) => {
+        const response = await axios.post(submissionUrl, {
+            source_code: source,
+            language_id,
+            stdin: test.stdin ?? test.input,
+            expected_output: test.output,
+            cpu_time_limit: 2.0,
+            memory_limit: 512000
+        });
+
+        return {
+            test_case_id: test._id,
+            passed: response.data.status.id === 3,
+            status: response.data.status.description,
+            stdout: response.data.stdout ? response.data.stdout.trim() : null,
+            stderr: response.data.stderr || response.data.compile_output || null,
+            time: response.data.time,
+            memory: response.data.memory
+        };
+    }));
+};
+
 const runaQuestion = async (req, res) => {
     try {
-        const { question_no, source_code, language_id, test_cases } = req.body;
+        const { question_no, source_code, language_id, language_key } = req.body;
 
         const userId = req.user?.id || req.user?._id;
 
@@ -169,16 +199,16 @@ const runaQuestion = async (req, res) => {
             });
         }
 
-        if (!source_code || !language_id || !test_cases) {
+        if (!source_code || !language_id) {
             return res.status(400).json({
                 success: false,
-                message: "Source code, language ID, or test cases are missing."
+                message: "Source code or language ID is missing."
             });
         }
 
         const [user, questionData] = await Promise.all([
             User.findById(userId),
-            Question.findById(question_no)
+            Question.findById(question_no).select("+driverCode")
         ]);
 
 
@@ -189,31 +219,7 @@ const runaQuestion = async (req, res) => {
             });
         }
 
-        const submissionUrl = `${process.env.JUDGE0_URL}/submissions?base64_encoded=false&wait=true`;
-
-
-        const results = await Promise.all(test_cases.map(async (test) => {
-            const body = {
-                source_code: source_code,
-                language_id: language_id,
-                stdin: test.input,
-                expected_output: test.output,
-                cpu_time_limit: 2.0,
-                memory_limit: 512000
-            };
-
-            const response = await axios.post(submissionUrl, body);
-
-            return {
-                test_case_id: test._id,
-                passed: response.data.status.id === 3,
-                status: response.data.status.description,
-                stdout: response.data.stdout ? response.data.stdout.trim() : null,
-                stderr: response.data.stderr,
-                time: response.data.time,
-                memory: response.data.memory
-            };
-        }));
+        const results = await runTestCases(questionData, { source_code, language_id, language_key });
 
         const allPassed = results.every(r => r.passed);
 
@@ -244,49 +250,27 @@ const runaQuestion = async (req, res) => {
 
     } catch (error) {
         console.error("Error in runaQuestion:", error);
-        return res.status(500).json({ success: false, error: error.message });
+        return res.status(error.status || 500).json({ success: false, error: error.message });
     }
 };
 
 
 const submitaQuestion = async (req, res) => {
     try {
-        const { question_no, source_code, language_id, test_cases } = req.body;
+        const { question_no, source_code, language_id, language_key } = req.body;
 
         const userId = req.user?.id || req.user?._id;
 
-
         const [user, questionData] = await Promise.all([
             User.findById(userId),
-            Question.findById(question_no)
+            Question.findById(question_no).select("+driverCode")
         ]);
 
         if (!user || !questionData) {
             return res.status(404).json({ success: false, message: "User or Question not found" });
         }
 
-        const submissionUrl = `${process.env.JUDGE0_URL}/submissions?base64_encoded=false&wait=true`;
-
-        const results = await Promise.all(test_cases.map(async (test) => {
-            const body = {
-                source_code,
-                language_id,
-                stdin: test.input,
-                expected_output: test.output,
-                cpu_time_limit: 2.0,
-                memory_limit: 512000
-            };
-
-            const response = await axios.post(submissionUrl, body);
-            return {
-                test_case_id: test._id,
-                passed: response.data.status.id === 3,
-                status: response.data.status.description,
-                stdout: response.data.stdout?.trim() || null,
-                time: response.data.time,
-                memory: response.data.memory
-            };
-        }));
+        const results = await runTestCases(questionData, { source_code, language_id, language_key });
 
         const allPassed = results.every(r => r.passed);
 
@@ -315,6 +299,8 @@ const submitaQuestion = async (req, res) => {
         }
 
         if (allPassed) {
+            await Question.updateOne({ _id: question_no }, { $addToSet: { solvedBy: userId } });
+
             const questionIdString = question_no.toString();
             const alreadySolved = user.solvedQuestionIds.map(id => id.toString()).includes(questionIdString);
 
@@ -365,7 +351,7 @@ const submitaQuestion = async (req, res) => {
 
     } catch (error) {
         console.error("Submission Error:", error);
-        return res.status(500).json({ success: false, message: error.message });
+        return res.status(error.status || 500).json({ success: false, message: error.message });
     }
 };
 

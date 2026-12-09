@@ -23,8 +23,22 @@ const questionSchema = new Schema(
       {
         input: { type: String, required: true },
         output: { type: String, required: true },
+        stdin: { type: String },
       }
     ],
+
+    starterCode: {
+      type: Map,
+      of: String,
+      default: undefined,
+    },
+
+    driverCode: {
+      type: Map,
+      of: String,
+      default: undefined,
+      select: false,
+    },
 
     topicsList: {
       type: [String],
@@ -49,6 +63,12 @@ const questionSchema = new Schema(
       type: [String], 
       default: [],
     },
+
+    solvedBy: [{
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: []
+    }],
 
     discussion: [{
       type: Schema.Types.ObjectId,
