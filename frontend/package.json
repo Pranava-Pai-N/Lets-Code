@@ -29,7 +29,7 @@
     "react-markdown": "^10.1.0",
     "react-monaco-editor": "^0.59.0",
     "react-resizable-panels": "^4.15.0",
-    "react-router-dom": "^7.9.6",
+    "react-router-dom": "^7.18.8",
     "react-syntax-highlighter": "^16.1.0",
     "react-toastify": "^11.0.5",
     "remark-gfm": "^4.0.1",
