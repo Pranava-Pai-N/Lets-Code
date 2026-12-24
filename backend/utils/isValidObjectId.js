@@ -1,9 +1,9 @@
-import mongoose from "mongoose"
+import { Types } from "mongoose"
 
 
 
 const isValidObjectId = (id) => {
-    return mongoose.Types.ObjectId.isValid(id);
+    return Types.ObjectId.isValid(id)
 }
 
 
